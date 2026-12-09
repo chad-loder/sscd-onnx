@@ -98,7 +98,7 @@ def low_detail(path) -> bool:
 ## Run on an NVIDIA GPU
 
 ```bash
-pip install "sscd-onnx[gpu]"
+pip install "sscd-onnx[gpu] @ git+https://github.com/chad-loder/sscd-onnx"
 sscd-onnx verify --runtime auto
 ```
 
@@ -168,7 +168,7 @@ fail, which shows the check can catch an error. Run it after changing GPU, drive
 Everything published can be rebuilt from Meta's weights:
 
 ```bash
-pip install "sscd-onnx[export]"
+pip install "sscd-onnx[export] @ git+https://github.com/chad-loder/sscd-onnx"
 sscd-onnx export out/                      # rebuilds the graphs and writes out/SHA256SUMS
 sscd-onnx reference build --out ref/       # rebuilds the float64 reference
 sscd-onnx eval cd10k --draws 1,2,3         # retrieval accuracy on CD10K
