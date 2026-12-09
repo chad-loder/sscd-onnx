@@ -1,11 +1,10 @@
 # sscd-onnx
 
 [![CI](https://github.com/chad-loder/sscd-onnx/actions/workflows/ci.yml/badge.svg?event=push)](https://github.com/chad-loder/sscd-onnx/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/sscd-onnx.svg)](https://pypi.org/project/sscd-onnx/)
 [![Model](https://img.shields.io/badge/model-Hugging%20Face-yellow.svg)](https://huggingface.co/chadloder/sscd-onnx)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/chad-loder/sscd-onnx/blob/main/LICENSE)
 
-Find copies of images: crops, rescales, recompressions, filters, mirrored and edited reposts.
+Detect duplicate images: crops, rescales, recompressions, filters, mirrored and edited reposts.
 
 Meta built [SSCD](https://arxiv.org/abs/2202.10261) ([code](https://github.com/facebookresearch/sscd-copy-detection))
 to catch the copies that perceptual hashes such as [pHash](https://www.phash.org/) and
@@ -19,10 +18,14 @@ CoreML, CUDA and TensorRT its results are as close to it as Meta's own PyTorch c
 ([evaluation](https://github.com/chad-loder/sscd-onnx/blob/main/docs/EVALUATION.md)).
 
 ```bash
-pip install "sscd-onnx[cpu]"    # CPU, and CoreML on macOS
-pip install "sscd-onnx[gpu]"    # NVIDIA CUDA and TensorRT
-uvx "sscd-onnx[cpu]" compare original.jpg repost.jpg    # or run it once with uv, without installing
+pip install "sscd-onnx[cpu] @ git+https://github.com/chad-loder/sscd-onnx"    # CPU, and CoreML on macOS
+pip install "sscd-onnx[gpu] @ git+https://github.com/chad-loder/sscd-onnx"    # NVIDIA CUDA and TensorRT
+
+# or run it once with uv, without installing
+uvx --from "sscd-onnx[cpu] @ git+https://github.com/chad-loder/sscd-onnx" sscd-onnx compare original.jpg repost.jpg
 ```
+
+It installs from this repository; it is not on PyPI yet.
 
 ```bash
 sscd-onnx compare original.jpg repost.jpg     # cosine 0.8723: copy (threshold 0.37)

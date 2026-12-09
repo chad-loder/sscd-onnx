@@ -23,8 +23,9 @@ Weights are Meta's, unchanged. Code, exporter and verifier: [sscd-onnx](https://
 ## Quickstart
 
 ```bash
-uvx 'sscd-onnx[cpu]' compare original.jpg repost.jpg     # cosine 0.8723: copy (threshold 0.37)
-uvx 'sscd-onnx[cpu]' embed photos/ -o photos.npz          # names + [N, 512] vectors
+pip install "sscd-onnx[cpu] @ git+https://github.com/chad-loder/sscd-onnx"
+sscd-onnx compare original.jpg repost.jpg     # cosine 0.8723: copy (threshold 0.37)
+sscd-onnx embed photos/ -o photos.npz          # names + [N, 512] vectors
 ```
 
 ```python
