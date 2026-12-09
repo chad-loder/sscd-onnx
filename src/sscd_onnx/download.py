@@ -17,6 +17,8 @@ if TYPE_CHECKING:
 PROGRESS_EVERY = 5.0  # seconds between progress lines for one download
 USER_AGENT = "sscd-onnx"
 DEFAULT_ATTEMPTS = 5
+CONNECT_TIMEOUT = 15.0  # seconds
+READ_TIMEOUT = 60.0  # seconds without a byte from the server
 MAX_SERVER_WAIT = 300.0  # seconds; a longer Retry-After fails the download instead
 
 _pool_lock = threading.Lock()
@@ -46,7 +48,12 @@ def _client() -> urllib3.PoolManager:
 
     with _pool_lock:
         if _pool is None:
-            _pool = urllib3.PoolManager(headers={"User-Agent": USER_AGENT}, retries=urllib3.Retry(3, redirect=5))
+            # Without a read timeout a server that stops sending holds the download open forever.
+            _pool = urllib3.PoolManager(
+                headers={"User-Agent": USER_AGENT},
+                retries=urllib3.Retry(3, redirect=5),
+                timeout=urllib3.Timeout(connect=CONNECT_TIMEOUT, read=READ_TIMEOUT),
+            )
         return _pool
 
 
