@@ -110,7 +110,25 @@ def test_progress_and_retries_are_logged(cache: Path, monkeypatch: pytest.Monkey
     monkeypatch.setattr("pyhaul.haul", haul)
     download.download("https://example.invalid/x", cache / "x", sha256=SHA, log=lines.append)
     assert "  2 of 4 MB" in lines
-    assert any("attempt 1 of 5 failed (cut); retrying" in line for line in lines)
+    assert any("attempt 1 of 5 failed" in line and "PartialHaulError: cut" in line for line in lines)
+
+
+def test_transport_error_is_retried(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib3.exceptions
+    from pyhaul.transport import TransportConnectionError
+
+    calls: list[str] = []
+    errors = [TransportConnectionError("reset"), urllib3.exceptions.ReadTimeoutError(None, "u", "timed out")]  # type: ignore[arg-type]
+
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
+        calls.append(url)
+        if errors:
+            raise errors.pop()
+        Path(dest).write_bytes(PAYLOAD)
+
+    monkeypatch.setattr("pyhaul.haul", haul)
+    assert data.ensure("parity/x.bin").read_bytes() == PAYLOAD
+    assert len(calls) == 3
 
 
 def test_permanent_status_fails_at_once(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
