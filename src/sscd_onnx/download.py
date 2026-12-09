@@ -12,7 +12,9 @@ from sscd_onnx.hashing import sha256_file
 
 if TYPE_CHECKING:
     import urllib3
+    from pyhaul import HaulState
 
+PROGRESS_EVERY = 5.0  # seconds between progress lines for one download
 USER_AGENT = "sscd-onnx"
 DEFAULT_ATTEMPTS = 5
 MAX_SERVER_WAIT = 300.0  # seconds; a longer Retry-After fails the download instead
@@ -48,6 +50,22 @@ def _client() -> urllib3.PoolManager:
         return _pool
 
 
+def _progress(log: Callable[[str], None], size: int | None) -> Callable[[HaulState], None]:
+    """A pyhaul progress callback that logs the bytes received, at most once every ``PROGRESS_EVERY`` seconds."""
+    logged = time.monotonic()
+
+    def report(state: HaulState) -> None:
+        nonlocal logged
+        now = time.monotonic()
+        if now - logged < PROGRESS_EVERY:
+            return
+        logged = now
+        total = state.reported_length or size
+        log(f"  {state.valid_length / 1e6:.0f}" + (f" of {total / 1e6:.0f}" if total else "") + " MB")
+
+    return report
+
+
 def download(
     url: str,
     dest: Path,
@@ -77,7 +95,7 @@ def download(
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
-            haul(url, _client(), dest=dest)
+            haul(url, _client(), dest=dest, on_progress=_progress(log, size) if log else None)
             break
         except PartialHaulError as exc:
             last = exc
@@ -89,6 +107,8 @@ def download(
                 raise DownloadError(f"{url}: {exc}") from exc
             last = exc
         if attempt < attempts:
+            if log:
+                log(f"  attempt {attempt} of {attempts} failed ({last}); retrying {url} in {pause:.0f} s")
             time.sleep(pause)
     else:
         raise DownloadError(f"{url}: incomplete after {attempts} attempts: {last}")

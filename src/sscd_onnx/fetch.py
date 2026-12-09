@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tarfile
 import tempfile
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -18,10 +19,14 @@ from sscd_onnx.download import DownloadError, download
 YFCC_BASE = "https://multimedia-commons.s3.amazonaws.com/"
 COPYDAYS_BASE = "https://dl.fbaipublicfiles.com/vissl/datasets/"
 CD10K_SETS = ("whitening", "distractors1", "distractors2", "distractors3")
+LOG_EVERY = 100  # images between progress lines
 
 
-def fetch_yfcc(name: str, dest: Path, jobs: int = 16) -> list[str]:
-    """Fetch every image in manifest ``name`` into ``dest/<basename>``; returns the keys that failed."""
+def fetch_yfcc(name: str, dest: Path, jobs: int = 16, log: Callable[[str], None] | None = None) -> list[str]:
+    """Fetch every image in manifest ``name`` into ``dest/<basename>``; returns the keys that failed.
+
+    ``log`` receives each failure with its cause and a count every ``LOG_EVERY`` images.
+    """
     from pyhaul import HaulError
 
     rows = manifest(name)
@@ -30,12 +35,20 @@ def fetch_yfcc(name: str, dest: Path, jobs: int = 16) -> list[str]:
         digest, key = row
         try:
             download(YFCC_BASE + key, dest / Path(key).name, sha256=digest)
-        except (DownloadError, HaulError, OSError):
+        except (DownloadError, HaulError, OSError) as exc:
+            if log:
+                log(f"  failed {key}: {exc}")
             return key
         return None
 
+    failed: list[str] = []
     with ThreadPoolExecutor(jobs) as pool:
-        return [k for k in pool.map(one, rows) if k]
+        for done, key in enumerate(pool.map(one, rows), 1):
+            if key:
+                failed.append(key)
+            if log and (done % LOG_EVERY == 0 or done == len(rows)):
+                log(f"  {done} of {len(rows)} images checked, {len(failed)} failed")
+    return failed
 
 
 def fetch_copydays(dest: Path) -> None:

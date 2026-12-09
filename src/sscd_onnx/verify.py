@@ -149,7 +149,7 @@ def parity_inputs(
     ref = np.load(ensure("parity/reference.npz"))
     if fetch:
         log(f"fetching {len(ref['keys'])} parity images into {images}")
-        failed = fetch_yfcc("parity/keys", images)
+        failed = fetch_yfcc("parity/keys", images, log=log)
         if failed:
             raise FileNotFoundError(f"could not fetch {len(failed)} parity images, first {failed[0]}")
     log(f"decoding and resizing {len(ref['keys'])} images")
