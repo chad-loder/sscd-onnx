@@ -1,0 +1,199 @@
+name: Release
+
+# A v* tag rebuilds the FP32 graphs from Meta's hash-checked weights, fails unless they match the committed SHA256SUMS
+# byte for byte, builds the package, attests both and attaches them to the GitHub Release for that tag. The package
+# downloads the graphs from this release as its fallback mirror, keyed by `v<__version__>`.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_COLOR: "1"
+  SIGNER_WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
+
+jobs:
+  # Runs torch and the exporter with no token beyond contents: read and no Actions cache.
+  models:
+    name: Export graphs and compare with SHA256SUMS
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the tagged commit to be on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: $/.github/actions/setup-uv-pinned
+        with:
+          python-version: "3.12"
+      - run: uv sync --no-cache --frozen --no-default-groups --extra export
+      - name: Tag matches the package version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(uv run --no-sync python -c 'from sscd_onnx import __version__; print(__version__)')
+          test "$TAG" = "v$version" || { echo "tag $TAG does not match package version $version" >&2; exit 1; }
+      - name: Export and compare with SHA256SUMS
+        run: |
+          uv run --no-sync sscd-onnx export out --fp16 --cache "$RUNNER_TEMP/weights"
+          diff SHA256SUMS out/SHA256SUMS
+          mkdir models
+          cp out/sscd_disc_mixup_fp32.onnx out/sscd_disc_mixup_fp32_b8.onnx SHA256SUMS models/
+          (cd models && sha256sum --check --strict --ignore-missing SHA256SUMS)
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Models
+          path: models/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Runs the build backend with no token beyond contents: read and no Actions cache.
+  # Build dependencies are hash-locked in .github/build-constraints.txt.
+  # CI inspects the same build (build-and-inspect-python-package) on every PR and main push.
+  build:
+    name: Build package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the tagged commit to be on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: $/.github/actions/setup-uv-pinned
+      - name: Build sdist and wheel (hash-locked build backend)
+        run: uv build --no-cache --no-build --build-constraint .github/build-constraints.txt --require-hashes
+      - name: Require the tag to match the built version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          test -f "dist/sscd_onnx-${TAG#v}-py3-none-any.whl"
+          test -f "dist/sscd_onnx-${TAG#v}.tar.gz"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Packages
+          path: dist/
+          if-no-files-found: error
+
+  # Holds the signing token but runs only GitHub's attest action on the built files.
+  attest:
+    name: Attest build provenance
+    needs: [models, build]
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # sign the build provenance attestation (Sigstore)
+      attestations: write # store the attestation on this repo
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Models
+          path: models/
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Packages
+          path: dist/
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            models/*
+            dist/*
+
+  # The only job PyPI trusts: the pypi environment needs a reviewer and a v* tag. It runs once the repository
+  # variable PYPI_PUBLISH is "true", which is set after the PyPI trusted publisher exists.
+  publish:
+    name: Publish to PyPI
+    needs: [build, attest]
+    if: vars.PYPI_PUBLISH == 'true'
+    runs-on: ubuntu-24.04 # pypi-publish needs this image's Python 3.12
+    environment:
+      name: pypi
+      url: https://pypi.org/p/sscd-onnx
+    permissions:
+      contents: read
+      id-token: write # PyPI Trusted Publishing and PEP 740 attestation signing
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Packages
+          path: dist/
+      - name: Verify build attestations came from this workflow and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          for f in dist/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER_WORKFLOW" --source-ref "$SOURCE_REF" --deny-self-hosted-runners
+          done
+      - uses: $/.github/actions/pypi-publish
+        with:
+          index-host: ${{ vars.PYPI_INDEX_HOST }}
+
+  # Does not wait for PyPI: the package downloads the graphs from this release.
+  upload-immutable-assets:
+    name: Attach assets to GitHub Release
+    needs: [models, build, attest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release and upload its assets
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Models
+          path: assets/
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: Packages
+          path: assets/
+
+      - name: Verify build attestations came from this workflow and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REF: ${{ github.ref }}
+        run: |
+          for f in assets/*; do
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$SIGNER_WORKFLOW" --source-ref "$SOURCE_REF" --deny-self-hosted-runners
+          done
+
+      # SHA256SUMS is the committed file: it lists the graphs, and the package checks downloads against it.
+      - name: Check the graphs against SHA256SUMS
+        run: cd assets && sha256sum --check --strict --ignore-missing SHA256SUMS
+
+      - name: Create draft release
+        run: |
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "$TAG" \
+            --generate-notes \
+            --draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+
+      - name: Upload assets to release
+        run: gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+
+      - name: Publish release (locks immutability)
+        run: |
+          gh release edit "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft=false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}

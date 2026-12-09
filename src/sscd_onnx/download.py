@@ -1,0 +1,88 @@
+"""Hash-checked, resumable downloads through pyhaul, shared by the data cache, ``fetch`` and ``export``."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from sscd_onnx.hashing import sha256_file
+
+if TYPE_CHECKING:
+    import urllib3
+
+USER_AGENT = "sscd-onnx"
+DEFAULT_ATTEMPTS = 5
+
+_pool_lock = threading.Lock()
+_pool: urllib3.PoolManager | None = None
+
+
+class DownloadError(RuntimeError):
+    """A download did not complete."""
+
+
+class IntegrityError(DownloadError):
+    """A file's size or SHA-256 does not match the expected value; the file has been removed."""
+
+
+def matches(path: Path, sha256: str, size: int | None = None) -> bool:
+    """True if ``path`` is a file with the given size (when known) and SHA-256."""
+    if not path.is_file():
+        return False
+    if size is not None and path.stat().st_size != size:
+        return False
+    return sha256_file(path) == sha256
+
+
+def _client() -> urllib3.PoolManager:
+    global _pool  # noqa: PLW0603
+    import urllib3
+
+    with _pool_lock:
+        if _pool is None:
+            _pool = urllib3.PoolManager(headers={"User-Agent": USER_AGENT}, retries=urllib3.Retry(3, redirect=5))
+        return _pool
+
+
+def download(
+    url: str,
+    dest: Path,
+    *,
+    sha256: str,
+    size: int | None = None,
+    attempts: int = DEFAULT_ATTEMPTS,
+    log: Callable[[str], None] | None = None,
+) -> bool:
+    """Make ``dest`` a verified copy of ``url``; True if it was downloaded, False if a matching file was already there.
+
+    Interrupted transfers resume from pyhaul's ``.part`` file on the next attempt.
+
+    Raises:
+        DownloadError: still incomplete after ``attempts`` tries.
+        IntegrityError: the completed file has the wrong size or SHA-256.
+    """
+    from pyhaul import PartialHaulError, haul
+
+    if matches(dest, sha256, size):
+        return False
+    dest.unlink(missing_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if log:
+        log(f"downloading {url}" + (f" ({size / 1e6:.0f} MB)" if size else "") + f" to {dest}")
+    last: Exception | None = None
+    for _ in range(attempts):
+        try:
+            haul(url, _client(), dest=dest)
+            break
+        except PartialHaulError as exc:
+            last = exc
+    else:
+        raise DownloadError(f"{url}: incomplete after {attempts} attempts: {last}")
+    if not matches(dest, sha256, size):
+        got_size = dest.stat().st_size
+        got = sha256_file(dest)
+        dest.unlink()
+        raise IntegrityError(f"{url}: got {got_size} bytes sha256 {got}, expected {size} bytes sha256 {sha256}")
+    return True

@@ -1,0 +1,41 @@
+sscd-onnx includes or derives from the following third-party work.
+
+1. SSCD: A Self-Supervised Descriptor for Image Copy Detection
+   https://github.com/facebookresearch/sscd-copy-detection (commit 9590266)
+
+   The ONNX graphs are converted from Meta's published sscd_disc_mixup weights, with the GeM pooling and
+   L2 normalization rewritten into numerically equivalent, FP16-safe forms. src/sscd_onnx/_upstream.py is
+   copied from sscd/datasets/copydays.py. The maintainers state that the entire project, including the
+   model weights, is MIT licensed:
+   https://github.com/facebookresearch/sscd-copy-detection/issues/12
+
+   MIT License
+
+   Copyright (c) Meta Platforms, Inc. and affiliates.
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+2. torchvision (BSD 3-Clause, Copyright (c) Soumith Chintala 2016)
+   https://github.com/pytorch/vision
+   The export builds the ResNet-50 trunk with torchvision. The ONNX graphs contain no torchvision code.
+
+3. Evaluation data (not redistributed)
+   Only keys and SHA-256 hashes ship. Copydays images are copyright INRIA. YFCC100M images are licensed
+   individually by their Flickr owners; the multimedia-commons metadata is CC0. src/sscd_onnx/data/parity/
+   reference.npz holds 512-d descriptors of 470 YFCC100M images, not the images.

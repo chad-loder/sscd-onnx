@@ -1,0 +1,70 @@
+# Self-hosted Renovate using a GitHub App (recommended: short-lived installation tokens).
+# See: https://github.com/renovatebot/github-action#token
+# See: https://github.com/actions/create-github-app-token#readme
+# Do not use GITHUB_TOKEN as the Renovate platform token (PRs may not run CI).
+#
+# Required configuration (repository or `renovate` environment):
+#   - Variable: RENOVATE_GITHUB_APP_CLIENT_ID  (App “Client ID” on github.com/settings/apps; not secret)
+#   - Secret:   RENOVATE_APP_PRIVATE_KEY       (PEM; generate once, store only here)
+
+name: Renovate
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"  # Monday 4am UTC; GitHub can start it many hours late
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: "Run without creating PRs"
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: renovate
+  cancel-in-progress: false
+
+jobs:
+  renovate:
+    name: Self-hosted Renovate
+    runs-on: ubuntu-latest
+    environment: renovate
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: GitHub App installation token
+        id: token
+        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        with:
+          # Client ID (not the numeric “App ID”): see App → General, or actions/create-github-app-token README
+          client-id: ${{ vars.RENOVATE_GITHUB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          # Unset `repositories` = token scoped to this repository only (action default)
+          permission-contents: write
+          permission-pull-requests: write
+          # Read matches typical app setup; omit org `members` (422s many user installs).
+          permission-checks: read
+          permission-statuses: read
+          permission-issues: write
+          permission-workflows: write
+          permission-administration: read
+          permission-vulnerability-alerts: read
+
+      - name: Self-hosted Renovate
+        uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        with:
+          token: ${{ steps.token.outputs.token }}
+          renovate-version: 45.6.4@sha256:552077ba188ea9baaf4dd6f962cb04cd334f12e55dad653369f402a400040985
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          # Docker Hub refuses anonymous requests past page 10 of a tag list
+          RENOVATE_DOCKER_MAX_PAGES: "10"
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: "optional"
+          RENOVATE_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && (inputs.dry-run == 'true' || inputs.dry-run == true)) && 'full' || '' }}
+          LOG_LEVEL: info

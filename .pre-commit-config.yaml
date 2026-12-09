@@ -1,0 +1,73 @@
+default_install_hook_types: [pre-commit, pre-push]
+
+repos:
+  # --- Pre-commit stage: fast auto-fixers (lockfile version via uv run) ---
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check --fix
+        entry: uv run ruff check --fix --force-exclude
+        language: system
+        types: [python]
+        stages: [pre-commit]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format --force-exclude
+        language: system
+        types: [python]
+        stages: [pre-commit]
+      - id: check-commit-signing
+        name: Require signed commits
+        entry: .githooks/check-commit-signing.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
+  - repo: builtin
+    hooks:
+      - id: end-of-file-fixer
+        stages: [pre-commit]
+      - id: trailing-whitespace
+        stages: [pre-commit]
+      - id: mixed-line-ending
+        args: [--fix=lf]
+        stages: [pre-commit]
+      - id: check-merge-conflict
+        stages: [pre-commit]
+      - id: check-added-large-files
+        args: [--maxkb=512]
+        stages: [pre-commit]
+
+  # --- Pre-push stage: heavier validation (prek-managed, SHA-pinned) ---
+  # mypy and pyright run in CI's lint job and `just lint`: they need torch from the export extra.
+  - repo: builtin
+    hooks:
+      - id: check-yaml
+        stages: [pre-push]
+      - id: check-toml
+        stages: [pre-push]
+      - id: check-json
+        stages: [pre-push]
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: 914e7df21a07ef503a81201c76d2b11c789d3fca  # frozen: v1.7.12
+    hooks:
+      - id: actionlint
+        stages: [pre-push]
+
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 5cd68003238a7d47422b94d96a5fa492667cc92c  # frozen: 0.40.0
+    hooks:
+      - id: check-github-workflows
+        stages: [pre-push]
+      - id: check-renovate
+        additional_dependencies: ["pyjson5"]
+        stages: [pre-push]
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8  # frozen: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--no-progress, --persona=pedantic]
+        stages: [pre-push]

@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.rumdl_cache/
+.coverage*
+htmlcov/
+# exported graphs, downloaded weights and evaluation images
+out/
+*.onnx
+*.pt
+cache/
+.scratch/
+.DS_Store

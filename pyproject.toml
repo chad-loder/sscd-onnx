@@ -1,0 +1,207 @@
+[build-system]
+requires = ["hatchling==1.32.4"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sscd-onnx"
+description = "ONNX exports of Meta's SSCD copy-detection descriptor with a guarded, verified runtime"
+dynamic = ["version"]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12"
+authors = [{ name = "Chad Loder" }]
+keywords = ["copy-detection", "image-similarity", "near-duplicate", "sscd", "onnx", "onnxruntime"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Typing :: Typed",
+]
+# onnxruntime comes from an extra: the CPU and GPU wheels install the same module and conflict.
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=11.0",
+    "pyhaul[urllib3]>=1.1.1",
+]
+
+[project.optional-dependencies]
+cpu = ["onnxruntime>=1.24,<=1.31.1"]
+gpu = ["onnxruntime-gpu>=1.24,<=1.31.1"]
+# Exact versions that reproduce SHA256SUMS byte for byte. torchvision only supplies the ResNet-50 module definition;
+# 0.25.0 is the PyPI release built against torch 2.10.0.
+export = [
+    "torch==2.10.0",
+    "torchvision==0.25.0",
+    "onnx==1.22.0",
+    "onnxruntime==1.24.4",
+]
+
+[project.scripts]
+sscd-onnx = "sscd_onnx.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/chad-loder/sscd-onnx"
+Issues = "https://github.com/chad-loder/sscd-onnx/issues"
+Source = "https://github.com/chad-loder/sscd-onnx"
+Changelog = "https://github.com/chad-loder/sscd-onnx/blob/main/CHANGELOG.md"
+Upstream = "https://github.com/facebookresearch/sscd-copy-detection"
+
+[tool.hatch.version]
+path = "src/sscd_onnx/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sscd_onnx"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/hf", "/CHANGELOG.md", "/SHA256SUMS", "pyproject.toml", "LICENSE", "NOTICE", "README.md"]
+
+[dependency-groups]
+test = [
+    "onnxruntime>=1.24,<=1.31.1",
+    "onnx>=1.21",
+    "pytest>=9.0",
+    "pytest-cov>=7.0",
+]
+lint = [
+    "ruff>=0.16",
+    "mypy>=1.18",
+    "prek>=0.5.5",
+    "pyright>=1.1.408",
+    "codespell>=2.4",
+    "validate-pyproject[all]>=0.24",
+]
+# Workflow and Renovate checks: the pre-push hooks and CI's online scans.
+maintainer = [
+    "zizmor>=1.33.1",
+    "check-jsonschema>=0.38.1",
+]
+
+[tool.uv]
+default-groups = ["test", "lint", "maintainer"]
+# Resolver cutoff: ignore PyPI uploads newer than this. For an urgent CVE fix, exempt only that package with
+# `exclude-newer-package = { <name> = false }`, then `uv lock --upgrade-package <name>`. pyhaul shares this project's
+# maintainer, so its releases are exempt.
+exclude-newer = "72h"
+exclude-newer-package = { pyhaul = false }
+
+[tool.rumdl]
+respect-gitignore = true
+exclude = [".git", "dist", "build", ".scratch"]
+
+[tool.rumdl.MD003]
+style = "atx"
+
+[tool.rumdl.MD004]
+style = "dash"
+
+[tool.rumdl.MD013]
+line-length = 150
+code-blocks = false
+tables = false
+headings = false
+
+[tool.rumdl.MD024]
+siblings-only = true
+
+[tool.rumdl.MD046]
+style = "fenced"
+
+[tool.rumdl.MD048]
+style = "backtick"
+
+[tool.rumdl.MD061]
+terms = ["TODO", "FIXME", "XXX", "HACK"]
+
+[tool.rumdl.per-file-ignores]
+# Hugging Face model cards open with YAML front matter and no top-level heading.
+"hf/README.md" = ["MD041"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+respect-gitignore = true
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "ANN",      # mypy and pyright are authoritative for annotations
+    "COM812",   # conflicts with the formatter
+    "ISC001",   # conflicts with the formatter
+    "CPY001",   # LICENSE covers the package
+    "D104",
+    "D107",
+    "EM101",
+    "EM102",
+    "TRY003",
+    "E501",     # formatter handles line length
+    "PLC0415",  # torch, onnx and onnxruntime import lazily so the core install stays small
+    "PLR0913",
+    "T201",     # the CLI prints its results
+    "N806",     # matrix names (A, B) follow the math
+    "TC001",    # typing-only imports stay at runtime; annotations are postponed
+    "TC002",
+    "TC003",
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+known-first-party = ["sscd_onnx"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "D", "PLR2004", "ARG", "INP001", "SLF001", "FBT", "S603", "S607", "N812"]
+"src/sscd_onnx/_upstream.py" = ["D401"]
+# Standalone scripts the publish action runs with `python -I`.
+".github/actions/**" = ["D103", "INP001"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = ["src"]
+packages = ["sscd_onnx"]
+
+[[tool.mypy.overrides]]
+module = ["onnxruntime.*", "onnx.*", "torchvision.*"]
+ignore_missing_imports = true
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+include = ["src"]
+reportMissingTypeStubs = false
+reportUnknownMemberType = false
+reportUnknownVariableType = false
+reportUnknownArgumentType = false
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = ["--tb=short", "--strict-markers", "--strict-config", "--import-mode=importlib"]
+xfail_strict = true
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "weights: needs the upstream weights (SSCD_WEIGHTS or the download cache)",
+    "artifacts: needs exported graphs (SSCD_ONNX_DIR) and the parity images (SSCD_PARITY_IMAGES)",
+]
+
+[tool.coverage.run]
+source = ["sscd_onnx"]
+branch = true
+
+[tool.codespell]
+skip = "*.lock,*.sha256,./dist,./build,./.venv"
+ignore-words-list = "loder"

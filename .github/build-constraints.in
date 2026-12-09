@@ -1,0 +1,2 @@
+--only-binary :all:
+hatchling==1.32.4
