@@ -4,7 +4,7 @@
 [![Model](https://img.shields.io/badge/model-Hugging%20Face-yellow.svg)](https://huggingface.co/chadloder/sscd-onnx)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/chad-loder/sscd-onnx/blob/main/LICENSE)
 
-Find copies of images: crops, rescales, recompressions, filters, mirrored and edited reposts.
+Detect duplicate images: crops, rescales, recompressions, filters, mirrored and edited reposts.
 
 Meta built [SSCD](https://arxiv.org/abs/2202.10261) ([code](https://github.com/facebookresearch/sscd-copy-detection))
 to catch the copies that perceptual hashes such as [pHash](https://www.phash.org/) and
