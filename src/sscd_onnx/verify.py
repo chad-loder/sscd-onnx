@@ -23,6 +23,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -137,13 +138,21 @@ def pair_scores(v: NDArray[Any]) -> NDArray[np.float64]:
     return s[np.triu_indices(len(u), 1)]
 
 
-def parity_inputs(images: Path, *, fetch: bool) -> tuple[NDArray[np.float32], NDArray[np.float64], NDArray[np.bool_]]:
+def _silent(_msg: str) -> None:
+    pass
+
+
+def parity_inputs(
+    images: Path, *, fetch: bool, log: Callable[[str], None] = _silent
+) -> tuple[NDArray[np.float32], NDArray[np.float64], NDArray[np.bool_]]:
     """(inputs, float64 reference embeddings, near-flat mask) for the parity set; images looked up by basename."""
     ref = np.load(ensure("parity/reference.npz"))
     if fetch:
-        failed = fetch_yfcc("parity/keys", images)
+        log(f"fetching {len(ref['keys'])} parity images into {images}")
+        failed = fetch_yfcc("parity/keys", images, log=log)
         if failed:
             raise FileNotFoundError(f"could not fetch {len(failed)} parity images, first {failed[0]}")
+    log(f"decoding and resizing {len(ref['keys'])} images")
     x = np.stack([preprocess(reference_loader(images / Path(str(k)).name)) for k in ref["keys"]])
     return x, ref["emb"].astype(np.float64), ref["flat"].astype(bool)
 
@@ -200,9 +209,16 @@ def check_mutants(rep: Report, emb: Embedder, x: NDArray[np.float32], ref: NDArr
 
 
 def verify(
-    model: Path, runtime: Runtime, images: Path, *, sha256: str | None, bound_name: str | None, fetch: bool
+    model: Path,
+    runtime: Runtime,
+    images: Path,
+    *,
+    sha256: str | None,
+    bound_name: str | None,
+    fetch: bool,
+    log: Callable[[str], None] = _silent,
 ) -> Report:
-    """Run every check and return the report."""
+    """Run every check and return the report; ``log`` receives one line as each stage starts."""
     emb_bound = bound_name or ("fp16" if "fp16" in model.name else "fp32")
     rep = Report(model=model.name, runtime=runtime, bound=emb_bound, versions=versions(runtime))
     bound = BOUNDS[emb_bound]
@@ -221,8 +237,10 @@ def verify(
         rep.checks["coreml_partitions"], rep.checks["coreml_declined_ops"] = parts, declined
         if parts != 1 or declined:
             rep.fail(f"coreml: {parts} partitions, declined {declined}; the CPU would run part of the graph")
-    x, ref, flat = parity_inputs(images, fetch=fetch)
+    x, ref, flat = parity_inputs(images, fetch=fetch, log=log)
+    log("warming up on 32 images")
     emb.run_unguarded(x[:32])  # warm-up: engine build and first-run planning
+    log(f"embedding {len(x)} images")
     t0 = time.perf_counter()
     try:
         e = emb.embed(x)
@@ -230,8 +248,11 @@ def verify(
         rep.fail(f"output guard: {exc}")
         return rep
     rep.checks["ms_per_image"] = round((time.perf_counter() - t0) / len(x) * 1000, 2)
+    log(f"embedded at {rep.checks['ms_per_image']} ms per image; comparing with the reference")
     check_parity(rep, e, ref, flat, bound)
+    log("checking that non-finite input is rejected")
     check_guards(rep, emb, x)
+    log(f"embedding {len(x)} images twice more as negative controls (BGR, no normalization)")
     check_mutants(rep, emb, x, ref, bound)
     return rep
 
@@ -265,7 +286,7 @@ def main(argv: list[str] | None = None) -> int:
     del chosen
     sha256 = args.sha256 or (None if args.model else MODELS[model.name][1])
     log(f"verifying {model.name} on {runtime} against the float64 reference")
-    rep = verify(model, runtime, args.images, sha256=sha256, bound_name=args.bound, fetch=not args.no_fetch)
+    rep = verify(model, runtime, args.images, sha256=sha256, bound_name=args.bound, fetch=not args.no_fetch, log=log)
     out = {"verdict": "FAIL" if rep.failures else "PASS", **rep.__dict__}
     text = json.dumps(out, indent=1)
     print(text)

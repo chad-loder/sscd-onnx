@@ -106,6 +106,7 @@ jobs:
     # The exporter folds weights with torch, whose arithmetic differs in the last bits between platforms. The graphs
     # and SHA256SUMS come from Apple silicon, so the byte comparison runs there.
     runs-on: macos-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:

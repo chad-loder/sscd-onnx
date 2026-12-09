@@ -21,7 +21,7 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def fake_haul(body: bytes, calls: list[str]) -> Any:
-    def haul(url: str, client: object, *, dest: Path) -> None:
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
         calls.append(url)
         Path(dest).write_bytes(body)
 
@@ -67,7 +67,7 @@ def test_partial_haul_is_retried_then_fails(cache: Path, monkeypatch: pytest.Mon
 
     calls: list[str] = []
 
-    def haul(url: str, client: object, *, dest: Path) -> None:
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
         calls.append(url)
         raise PartialHaulError("cut")
 
@@ -82,10 +82,48 @@ def test_temporary_status_is_retried(cache: Path, monkeypatch: pytest.MonkeyPatc
 
     calls: list[str] = []
 
-    def haul(url: str, client: object, *, dest: Path) -> None:
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
         calls.append(url)
         if len(calls) < 3:
             raise UnexpectedStatusError(503, {})
+        Path(dest).write_bytes(PAYLOAD)
+
+    monkeypatch.setattr("pyhaul.haul", haul)
+    assert data.ensure("parity/x.bin").read_bytes() == PAYLOAD
+    assert len(calls) == 3
+
+
+def test_progress_and_retries_are_logged(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyhaul import HaulState, PartialHaulError
+
+    monkeypatch.setattr(download, "PROGRESS_EVERY", 0.0)
+    calls: list[str] = []
+    lines: list[str] = []
+
+    def haul(url: str, client: object, *, dest: Path, on_progress: Any, **_: object) -> None:
+        calls.append(url)
+        on_progress(HaulState(valid_length=2_000_000, reported_length=4_000_000))
+        if len(calls) == 1:
+            raise PartialHaulError("cut")
+        Path(dest).write_bytes(PAYLOAD)
+
+    monkeypatch.setattr("pyhaul.haul", haul)
+    download.download("https://example.invalid/x", cache / "x", sha256=SHA, log=lines.append)
+    assert "  2 of 4 MB" in lines
+    assert any("attempt 1 of 5 failed" in line and "PartialHaulError: cut" in line for line in lines)
+
+
+def test_transport_error_is_retried(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib3.exceptions
+    from pyhaul.transport import TransportConnectionError
+
+    calls: list[str] = []
+    errors = [TransportConnectionError("reset"), urllib3.exceptions.ReadTimeoutError(None, "u", "timed out")]  # type: ignore[arg-type]
+
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
+        calls.append(url)
+        if errors:
+            raise errors.pop()
         Path(dest).write_bytes(PAYLOAD)
 
     monkeypatch.setattr("pyhaul.haul", haul)
@@ -98,7 +136,7 @@ def test_permanent_status_fails_at_once(cache: Path, monkeypatch: pytest.MonkeyP
 
     calls: list[str] = []
 
-    def haul(url: str, client: object, *, dest: Path) -> None:
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
         calls.append(url)
         raise UnexpectedStatusError(404, {})
 

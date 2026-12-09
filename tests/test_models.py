@@ -25,7 +25,7 @@ def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def by_host(bodies: dict[str, bytes | Exception], calls: list[str]) -> Callable[..., None]:
     """A fake haul that serves or fails per host: 'huggingface.co' or 'github.com'."""
 
-    def haul(url: str, client: object, *, dest: Path) -> None:
+    def haul(url: str, client: object, *, dest: Path, **_: object) -> None:
         calls.append(url)
         result = next(v for host, v in bodies.items() if host in url)
         if isinstance(result, Exception):
