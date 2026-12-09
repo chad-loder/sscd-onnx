@@ -19,10 +19,11 @@ env:
   SIGNER_WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
 
 jobs:
-  # Runs torch and the exporter with no token beyond contents: read and no Actions cache.
+  # Runs torch and the exporter with no token beyond contents: read and no Actions cache. The exporter folds weights
+  # with torch, whose arithmetic differs in the last bits between platforms; SHA256SUMS comes from Apple silicon.
   models:
     name: Export graphs and compare with SHA256SUMS
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     permissions:
       contents: read
     steps:
@@ -48,7 +49,7 @@ jobs:
           diff SHA256SUMS out/SHA256SUMS
           mkdir models
           cp out/sscd_disc_mixup_fp32.onnx out/sscd_disc_mixup_fp32_b8.onnx SHA256SUMS models/
-          (cd models && sha256sum --check --strict --ignore-missing SHA256SUMS)
+          (cd models && shasum -a 256 --check --strict --ignore-missing SHA256SUMS)
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Models

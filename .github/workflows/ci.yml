@@ -103,7 +103,9 @@ jobs:
   export-hash:
     name: Export reproduces SHA256SUMS; full tests with torch
     needs: [lint]
-    runs-on: ubuntu-latest
+    # The exporter folds weights with torch, whose arithmetic differs in the last bits between platforms. The graphs
+    # and SHA256SUMS come from Apple silicon, so the byte comparison runs there.
+    runs-on: macos-latest
     permissions:
       contents: read
     steps:
@@ -216,7 +218,7 @@ jobs:
           zizmor=$(jq 'length' findings/zizmor.json) || { echo "::error::zizmor produced no valid report"; exit 1; }
           # torch is pinned in the export extra to the version that reproduces SHA256SUMS. The exporter gives it only
           # Meta's weights, checked against a pinned SHA-256 first; it never ships to people who run the model.
-          findings='[(.vulnerabilities[] | select(.display_id | IN("PYSEC-2025-194", "PYSEC-2026-139") | not)), .adverse_statuses[]]'
+          findings='[(.vulnerabilities[] | select([.id, .display_id, .aliases[]] | any(IN("CVE-2025-3000", "CVE-2026-4538")) | not)), .adverse_statuses[]]'
           audit=$(jq "$findings | length" findings/uv-audit.json) || { echo "::error::uv audit produced no valid report"; exit 1; }
           if (( audit > 0 )); then
             jq -r "${findings}[]"' | "::error::uv audit: \(tojson)"' findings/uv-audit.json
