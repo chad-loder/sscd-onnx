@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tarfile
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from sscd_onnx.download import DownloadError, download
 YFCC_BASE = "https://multimedia-commons.s3.amazonaws.com/"
 COPYDAYS_BASE = "https://dl.fbaipublicfiles.com/vissl/datasets/"
 CD10K_SETS = ("whitening", "distractors1", "distractors2", "distractors3")
+RETRY_PAUSES = (2.0, 10.0, 30.0)  # seconds before each extra pass over failed images
 
 
 def fetch_yfcc(name: str, dest: Path, jobs: int = 16) -> list[str]:
@@ -35,7 +37,14 @@ def fetch_yfcc(name: str, dest: Path, jobs: int = 16) -> list[str]:
         return None
 
     with ThreadPoolExecutor(jobs) as pool:
-        return [k for k in pool.map(one, rows) if k]
+        failed = {k for k in pool.map(one, rows) if k}
+    # The bucket answers a few requests with 503 under load; slower passes, one image at a time, recover them.
+    for pause in RETRY_PAUSES:
+        if not failed:
+            break
+        time.sleep(pause)
+        failed = {key for digest, key in rows if key in failed and one((digest, key))}
+    return [key for _, key in rows if key in failed]
 
 
 def fetch_copydays(dest: Path) -> None:

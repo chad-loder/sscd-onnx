@@ -100,5 +100,21 @@ Input `image`: float32 [N, 3, 320, 320]. Output `embedding`: float32 [N, 512], u
    Layout RGB, channels first, float32.
 
 This matches torchvision's `Resize([320, 320])`, `ToTensor` and `Normalize`, which SSCD was evaluated with, bit for
-bit on Pillow before 13. Pillow 13 resizes the height first for some portrait images, which changes pixels by one
-level out of 255; `preprocess` fixes the order, so its output is the same on every Pillow version.
+bit on Pillow before 13.
+
+### Pillow versions and builds
+
+The model is sensitive to the last bit of its input on low-detail images (solid colors, blank frames): a resized pixel
+that differs by one level out of 255 can move such an image's vector by up to 0.015, far outside the parity bound,
+while ordinary photos barely change. In that test no copy decision changed at thresholds from 0.30 to 0.45, but a
+parity check against Meta's model fails. Pillow builds differ at that level:
+
+- **Pillow 13** resizes the height first for some portrait images, where earlier versions resize the width first.
+  `preprocess` fixes the order, so it gives the same pixels on Pillow 12 and 13; the parity results use both.
+- **Pillow-SIMD** rounds its resize coefficients to 15 bits where Pillow keeps 22, so its resized pixels can differ by
+  one level. It is not tested here.
+- **JPEG decoding** depends on the libjpeg build that Pillow links. The Pillow wheels from PyPI bundle libjpeg-turbo
+  and are what the parity results use.
+
+If your results must match Meta's model to the parity bound, use a Pillow wheel from PyPI and run
+`sscd-onnx verify --runtime cpu` in your environment.
