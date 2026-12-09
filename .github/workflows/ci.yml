@@ -120,6 +120,17 @@ jobs:
           save-cache: ${{ env.UV_CACHE_SAVE }}
       - name: Install project
         run: uv sync --locked --no-default-groups --group test --extra export
+      # Meta's weights, the parity images and the data files. Every file is checked against the SHA-256 pinned in the
+      # package before use, so a stale or altered cache entry is downloaded again, never trusted.
+      - name: Restore downloaded inputs
+        id: inputs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/weights
+            ${{ runner.temp }}/parity
+            ${{ runner.temp }}/data
+          key: inputs-${{ hashFiles('src/sscd_onnx/data.py', 'src/sscd_onnx/export.py') }}
       - name: Export
         run: |
           uv run --no-sync sscd-onnx export out --fp16 --cache "$RUNNER_TEMP/weights"
@@ -136,6 +147,15 @@ jobs:
           export SSCD_ONNX_DATA="$RUNNER_TEMP/data" SSCD_ONNX_DIR="$PWD/out" SSCD_PARITY_IMAGES="$RUNNER_TEMP/parity"
           uv run --no-sync python -c 'from sscd_onnx.data import ensure_all; ensure_all()'
           SSCD_WEIGHTS="$RUNNER_TEMP/weights/sscd_disc_mixup.torchvision.pt" uv run --no-sync pytest
+      - name: Save downloaded inputs
+        if: env.UV_CACHE_SAVE == 'true' && steps.inputs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/weights
+            ${{ runner.temp }}/parity
+            ${{ runner.temp }}/data
+          key: ${{ steps.inputs.outputs.cache-primary-key }}
 
   meta:
     name: Validate CI config

@@ -16,6 +16,7 @@ SHA = hashlib.sha256(PAYLOAD).hexdigest()
 def cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv(data.ENV_DIR, str(tmp_path))
     monkeypatch.setattr(data, "FILES", {"parity/x.bin": (len(PAYLOAD), SHA)})
+    monkeypatch.setattr(download.time, "sleep", lambda _: None)
     return tmp_path
 
 
@@ -74,6 +75,37 @@ def test_partial_haul_is_retried_then_fails(cache: Path, monkeypatch: pytest.Mon
     with pytest.raises(download.DownloadError):
         data.ensure("parity/x.bin")
     assert len(calls) == download.DEFAULT_ATTEMPTS
+
+
+def test_temporary_status_is_retried(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyhaul import UnexpectedStatusError
+
+    calls: list[str] = []
+
+    def haul(url: str, client: object, *, dest: Path) -> None:
+        calls.append(url)
+        if len(calls) < 3:
+            raise UnexpectedStatusError(503, {})
+        Path(dest).write_bytes(PAYLOAD)
+
+    monkeypatch.setattr("pyhaul.haul", haul)
+    assert data.ensure("parity/x.bin").read_bytes() == PAYLOAD
+    assert len(calls) == 3
+
+
+def test_permanent_status_fails_at_once(cache: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from pyhaul import UnexpectedStatusError
+
+    calls: list[str] = []
+
+    def haul(url: str, client: object, *, dest: Path) -> None:
+        calls.append(url)
+        raise UnexpectedStatusError(404, {})
+
+    monkeypatch.setattr("pyhaul.haul", haul)
+    with pytest.raises(download.DownloadError, match="404"):
+        data.ensure("parity/x.bin")
+    assert len(calls) == 1
 
 
 def test_unknown_file_is_refused(cache: Path) -> None:

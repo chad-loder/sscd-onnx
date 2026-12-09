@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
 
 USER_AGENT = "sscd-onnx"
 DEFAULT_ATTEMPTS = 5
+MAX_SERVER_WAIT = 300.0  # seconds; a longer Retry-After fails the download instead
 
 _pool_lock = threading.Lock()
 _pool: urllib3.PoolManager | None = None
@@ -57,13 +59,14 @@ def download(
 ) -> bool:
     """Make ``dest`` a verified copy of ``url``; True if it was downloaded, False if a matching file was already there.
 
-    Interrupted transfers resume from pyhaul's ``.part`` file on the next attempt.
+    Interrupted transfers resume from pyhaul's ``.part`` file on the next attempt. Attempts back off, and a temporary
+    status such as 429 or 503 waits for the server's ``Retry-After``.
 
     Raises:
-        DownloadError: still incomplete after ``attempts`` tries.
+        DownloadError: still incomplete after ``attempts`` tries, or the server refused with a permanent status.
         IntegrityError: the completed file has the wrong size or SHA-256.
     """
-    from pyhaul import PartialHaulError, haul
+    from pyhaul import PartialHaulError, UnexpectedStatusError, haul
 
     if matches(dest, sha256, size):
         return False
@@ -72,12 +75,21 @@ def download(
     if log:
         log(f"downloading {url}" + (f" ({size / 1e6:.0f} MB)" if size else "") + f" to {dest}")
     last: Exception | None = None
-    for _ in range(attempts):
+    for attempt in range(1, attempts + 1):
         try:
             haul(url, _client(), dest=dest)
             break
         except PartialHaulError as exc:
             last = exc
+            pause = min(2.0**attempt, 30.0)
+        except UnexpectedStatusError as exc:
+            # 429, 503 and the like: wait as long as the server asks, or back off.
+            pause = max(exc.retry_after_seconds or 0.0, min(2.0**attempt, 60.0))
+            if not exc.is_transient or pause > MAX_SERVER_WAIT:
+                raise DownloadError(f"{url}: {exc}") from exc
+            last = exc
+        if attempt < attempts:
+            time.sleep(pause)
     else:
         raise DownloadError(f"{url}: incomplete after {attempts} attempts: {last}")
     if not matches(dest, sha256, size):
