@@ -106,7 +106,8 @@ jobs:
     # The exporter folds weights with torch, whose arithmetic differs in the last bits between platforms. The graphs
     # and SHA256SUMS come from Apple silicon, so the byte comparison runs there.
     runs-on: macos-latest
-    timeout-minutes: 30
+    # About 12 minutes on a normal runner; a slow one has embedded at a third of the speed.
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
