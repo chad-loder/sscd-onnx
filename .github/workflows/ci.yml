@@ -134,6 +134,7 @@ jobs:
       - name: Tests that need torch, the exported graphs and Meta's weights
         run: |
           export SSCD_ONNX_DATA="$RUNNER_TEMP/data" SSCD_ONNX_DIR="$PWD/out" SSCD_PARITY_IMAGES="$RUNNER_TEMP/parity"
+          uv run --no-sync python -c 'from sscd_onnx.data import ensure_all; ensure_all()'
           SSCD_WEIGHTS="$RUNNER_TEMP/weights/sscd_disc_mixup.torchvision.pt" uv run --no-sync pytest
 
   meta:

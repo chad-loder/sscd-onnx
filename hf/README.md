@@ -46,7 +46,7 @@ Inference needs only the ONNX model; the package handles preprocessing, the runt
 | `sscd_disc_mixup_fp32_b8.onnx` | 8 | CoreML execution provider |
 | `experimental/sscd_disc_mixup_fp16_b8.onnx` | 8 | does not match Meta's model on low-detail images; not recommended |
 
-`SHA256SUMS` lists the file hashes; `sscd-onnx export` reproduces them from Meta's weights. Input `image`
+`SHA256SUMS` lists the file hashes; `sscd-onnx export` reproduces them from Meta's weights on Apple silicon. Input `image`
 [N, 3, 320, 320] float32; output `embedding` [N, 512]. Opset 17.
 
 ## Where the model comes from

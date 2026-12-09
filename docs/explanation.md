@@ -91,7 +91,7 @@ layer to 512 values, then L2 normalization. Two steps are rewritten into mathema
 - **L2 normalization** is rewritten the same way, and in operations the CoreML runtime can run in one piece.
 
 In float64, the rewritten graph and Meta's arithmetic differ by about 1e-6, and in FP32 the rewrite adds no
-measurable error. `sscd-onnx export` rebuilds the graphs from Meta's weights byte for byte; see
+measurable error. `sscd-onnx export` rebuilds the graphs from Meta's weights, byte for byte on Apple silicon; see
 [reproduce the graphs and results](guides.md#reproduce-the-graphs-and-results).
 
 ## References

@@ -2,7 +2,8 @@
 
 Writes ``sscd_disc_mixup_fp32.onnx`` (dynamic batch), ``sscd_disc_mixup_fp32_b8.onnx`` (fixed batch 8, for the
 CoreML EP) and, with ``--fp16``, ``experimental/sscd_disc_mixup_fp16_b8.onnx``, plus ``SHA256SUMS``. The output is
-byte-reproducible with the pinned torch, torchvision, onnx and onnxruntime versions.
+byte-reproducible on Apple silicon with the pinned torch, torchvision, onnx and onnxruntime versions; other platforms
+fold weights with different arithmetic and give different bytes.
 """
 
 from __future__ import annotations

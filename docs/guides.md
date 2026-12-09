@@ -169,10 +169,14 @@ Everything published can be rebuilt from Meta's weights:
 
 ```bash
 pip install "sscd-onnx[export]"
-sscd-onnx export out/                      # rebuilds the graphs; their hashes match SHA256SUMS byte for byte
+sscd-onnx export out/                      # rebuilds the graphs and writes out/SHA256SUMS
 sscd-onnx reference build --out ref/       # rebuilds the float64 reference
 sscd-onnx eval cd10k --draws 1,2,3         # retrieval accuracy on CD10K
 ```
+
+On Apple silicon, `out/SHA256SUMS` equals the published [`SHA256SUMS`](../SHA256SUMS): the graphs come out byte for
+byte, and CI checks that on every change. On other platforms the exported bytes differ, because the exporter folds
+weights with platform-specific arithmetic; check such a graph with `sscd-onnx verify`.
 
 The reference data comes from the
 [`chadloder/sscd-onnx-data`](https://huggingface.co/datasets/chadloder/sscd-onnx-data) dataset and downloads on first
