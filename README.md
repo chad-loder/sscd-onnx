@@ -6,6 +6,10 @@
 
 Detect duplicate images: crops, rescales, recompressions, filters, mirrored and edited reposts.
 
+**Try it in your browser:** [chad-loder.github.io/sscd-onnx-web](https://chad-loder.github.io/sscd-onnx-web/) compares
+two images side by side with the same model, through
+[`sscd-onnx-web`](https://github.com/chad-loder/sscd-onnx-web). Images never leave the device.
+
 Meta built [SSCD](https://arxiv.org/abs/2202.10261) ([code](https://github.com/facebookresearch/sscd-copy-detection))
 to catch the copies that perceptual hashes such as [pHash](https://www.phash.org/) and
 [PDQ](https://github.com/facebook/ThreatExchange/tree/main/pdq) miss. It turns each image into a vector, a list of 512
