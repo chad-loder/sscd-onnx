@@ -48,8 +48,29 @@ model.is_copy(emb[0], emb[1])  # cosine >= 0.37
 
 ## Is SSCD right for your images?
 
-SSCD is a neural network trained to tell whether two images are copies of each other. Compared with perceptual hashes
-such as pHash and PDQ:
+Duplicate image detection has mostly moved forward by fixing whatever the previous technique could not see. Hashing the
+file with MD5 or SHA-256 catches only byte-for-byte copies; re-save a JPEG at a different quality and the hash changes
+completely. Perceptual hashes answered that.
+[aHash and dHash](https://www.hackerfactor.com/blog/index.php?/archives/432-Looks-Like-It.html) reduce the image to an
+8×8 grayscale thumbnail and record which pixels are brighter than the average or than their neighbor, while
+[pHash](https://www.phash.org/) works from the low frequencies of its cosine transform, which makes it more tolerant of
+brightness and contrast changes. All of them hold up to resizing, recompression and mild color edits, which is why they
+are still everywhere.
+
+Microsoft's [PhotoDNA](https://www.microsoft.com/en-us/photodna) and Meta's
+[PDQ](https://github.com/facebook/ThreatExchange/tree/main/pdq) are the industrial versions of the same idea, built so
+platforms could share fingerprints of known abuse imagery without sharing the images themselves. They inherit the
+weakness of every whole-image hash, though, because the hash describes the entire frame. Crop away 30% of an image and
+PDQ finds none of the copies, while PhotoDNA finds about 43%. Mirroring, small rotations, added borders and meme captions
+move the hash too far to match as well. Hashing all eight orientations of every image recovers mirrors and 90° turns,
+but nothing in that approach helps with crops or overlays.
+
+SSCD learns the descriptor instead of designing it by hand. It is a network trained with self-supervised contrastive
+learning to place an image and its edited copies close together, using the edits people make to reposted images: crops,
+flips, rotations, borders, blur, and text pasted over the top. Because of that last edit a meme usually matches the
+photo it was made from, and two memes with different captions over the same photo match each other. At a false-match
+rate of one in 10 million pairs it finds about 71% of a broad mix of edited copies, where PDQ, the strongest of the
+hashes, finds about 50%.
 
 | | perceptual hashes | SSCD |
 |---|---|---|
@@ -59,13 +80,12 @@ such as pHash and PDQ:
 | heavy overlays covering much of the image, screenshots | fail | partly |
 | compute | 5–30 ms per image on one CPU core | about 3 ms per image on a GPU |
 
-SSCD was trained on images with text pasted over them, so a meme still matches its source photo, and two memes made
-from the same photo with different captions match each other.
-
-It is not a semantic model like [CLIP](https://arxiv.org/abs/2103.00020): it finds copies of an image, not other images of the same subject. It is not
-built for different photos of the same scene or product (they can score as copies anyway), finding a small piece of
-one image inside another, images that are mostly text, or face and identity matching. Blank frames and solid colors
-look alike to it and match each other, so filter them out. Details:
+SSCD is also different from semantic embeddings like [CLIP](https://arxiv.org/abs/2103.00020), which will happily match
+two different photos of the same dog. SSCD looks for copies of the same image, and it is not built for different photos
+of the same scene or product (they can score as copies anyway), finding a small piece of one image inside another,
+images that are mostly text, or face and identity matching. Blank frames and solid colors look alike to it and match
+each other, so filter them out. Exact hashes are still worth running first, since they are nearly free and never
+confuse two different files. Details:
 [ways to find duplicate images](https://github.com/chad-loder/sscd-onnx/blob/main/docs/explanation.md#ways-to-find-duplicate-images),
 from exact hashes to SSCD.
 
