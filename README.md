@@ -6,6 +6,10 @@
 
 Detect duplicate images: crops, rescales, recompressions, filters, mirrored and edited reposts.
 
+**Try it in your browser:** [chad-loder.github.io/sscd-onnx-web](https://chad-loder.github.io/sscd-onnx-web/) compares
+two images side by side with the same model, through
+[`sscd-onnx-web`](https://github.com/chad-loder/sscd-onnx-web). Images never leave the device.
+
 Meta built [SSCD](https://arxiv.org/abs/2202.10261) ([code](https://github.com/facebookresearch/sscd-copy-detection))
 to catch the copies that perceptual hashes such as [pHash](https://www.phash.org/) and
 [PDQ](https://github.com/facebook/ThreatExchange/tree/main/pdq) miss. It turns each image into a vector, a list of 512
@@ -13,7 +17,8 @@ numbers, and two images are copies when their vectors are close. Meta released i
 
 `sscd-onnx` is the [ONNX](https://onnx.ai/) port of Meta's model, built to reference quality. It carries Meta's weights
 unchanged and runs wherever [ONNX Runtime](https://onnxruntime.ai/) does: the CPU, Apple CoreML, NVIDIA CUDA and
-TensorRT. It is tested against Meta's model computed at double precision, and on the CPU,
+TensorRT, and web browsers through [ONNX Runtime Web](https://onnxruntime.ai/docs/tutorials/web/) on WebGPU or
+WebAssembly. It is tested against Meta's model computed at double precision, and on the CPU,
 CoreML, CUDA and TensorRT its results are as close to it as Meta's own PyTorch code
 ([evaluation](https://github.com/chad-loder/sscd-onnx/blob/main/docs/EVALUATION.md)).
 
