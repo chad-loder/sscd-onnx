@@ -21,6 +21,42 @@ env:
   UV_CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
 jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      run-tests: ${{ steps.decide.outputs.run-tests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: changes
+        with:
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!LICENSE'
+              - '!NOTICE'
+          predicate-quantifier: every
+      - name: Decide whether to run the tests
+        id: decide
+        env:
+          ALWAYS_FULL: ${{ github.event_name != 'pull_request' }}
+          CHANGED_CODE: ${{ steps.changes.outputs.code }}
+        shell: bash
+        run: |
+          # Pull requests that change only documentation skip the tests and the macOS export; lint and build still run.
+          if [[ "$ALWAYS_FULL" == "true" || "$CHANGED_CODE" == "true" ]]; then
+            echo "run-tests=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run-tests=false" >> "$GITHUB_OUTPUT"
+          fi
+
   lint:
     name: Lint & type check
     runs-on: ubuntu-latest
@@ -70,7 +106,8 @@ jobs:
 
   test:
     name: Test (${{ matrix.os == 'macos-latest' && 'macos' || 'ubuntu' }} / Python ${{ matrix.python-version }})
-    needs: [lint]
+    needs: [plan, lint]
+    if: needs.plan.outputs.run-tests == 'true'
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -102,7 +139,8 @@ jobs:
 
   export-hash:
     name: Export reproduces SHA256SUMS; full tests with torch
-    needs: [lint]
+    needs: [plan, lint]
+    if: needs.plan.outputs.run-tests == 'true'
     # The exporter folds weights with torch, whose arithmetic differs in the last bits between platforms. The graphs
     # and SHA256SUMS come from Apple silicon, so the byte comparison runs there.
     runs-on: macos-latest
@@ -259,10 +297,11 @@ jobs:
   ci-ok:
     name: CI green
     if: always()
-    needs: [lint, build, test, export-hash, meta, scan-gate]
+    needs: [plan, lint, build, test, export-hash, meta, scan-gate]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
+          allowed-skips: test, export-hash
           jobs: ${{ toJSON(needs) }}
